@@ -1,0 +1,185 @@
+name: Build PVP stick alley v2.3.1
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-v2-3-1.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild separate v2.3.1 mcpack with owner-aware Creaking behaviour
+        run: |
+          python3 - <<'PY'
+          import json, uuid, zipfile
+          from pathlib import Path
+
+          source_pack = Path("PVP_stick_alley_v2_2_9.mcpack")
+          source_js = Path("main.js")
+          output = Path("PVP_stick_alley_v2_3_1.mcpack")
+          creaking_paths = [
+              "entities/creaking.json",
+              "subpacks/pve/entities/creaking.json",
+              "subpacks/pvp/entities/creaking.json",
+          ]
+
+          if not source_pack.is_file() or not source_js.is_file():
+              raise SystemExit("Required source package or updated main.js is missing.")
+
+          with zipfile.ZipFile(source_pack, "r") as src:
+              entries = src.infolist()
+              names = {i.filename for i in entries}
+              required = {"manifest.json", *creaking_paths}
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"Required package entries are missing: {sorted(missing)}")
+
+              manifest_info = next(i for i in entries if i.filename == "manifest.json")
+              manifest = json.loads(src.read(manifest_info.filename))
+              script_entry = next(
+                  (m.get("entry") for m in manifest.get("modules", [])
+                   if m.get("type") == "script"), None
+              )
+              if not script_entry:
+                  raise SystemExit("Manifest has no script module entry.")
+              base = manifest_info.filename.rpartition("/")[0]
+              script_path = f"{base}/{script_entry}" if base else script_entry
+              if script_path not in names:
+                  raise SystemExit(f"Script entry {script_path!r} is missing from the package.")
+
+              replacements = {}
+              for path in creaking_paths:
+                  data = json.loads(src.read(path))
+                  entity = data["minecraft:entity"]
+                  groups = entity["component_groups"]
+
+                  neutral_look = groups["minecraft:neutral"]["minecraft:looked_at"]
+                  neutral_filters = neutral_look["filters"]
+                  neutral_all = neutral_filters.get("all_of", [])
+                  neutral_all = [
+                      f for f in neutral_all
+                      if not (f.get("test") == "has_tag"
+                              and f.get("subject") == "self"
+                              and f.get("value") == "stick_ally")
+                  ]
+                  neutral_all.append({
+                      "test": "is_owner",
+                      "subject": "other",
+                      "operator": "not",
+                      "value": True
+                  })
+                  neutral_filters["all_of"] = neutral_all
+
+                  hostile_look = groups["minecraft:hostile"]["minecraft:looked_at"]
+                  hostile_filters = hostile_look["filters"]
+                  hostile_all = hostile_filters.get("all_of", [])
+                  hostile_all = [
+                      f for f in hostile_all
+                      if not (f.get("test") == "has_tag"
+                              and f.get("subject") == "self"
+                              and f.get("value") == "stick_ally")
+                  ]
+                  hostile_none = []
+                  for f in hostile_all:
+                      if "none_of" in f:
+                          hostile_none.extend(f["none_of"])
+                      else:
+                          hostile_none.append(f)
+                  hostile_none.append({
+                      "test": "is_owner",
+                      "subject": "other",
+                      "value": True
+                  })
+                  hostile_filters.clear()
+                  hostile_filters["none_of"] = hostile_none
+
+                  tamed = groups["stick_ally:tamed"]
+                  tamed.pop("minecraft:looked_at", None)
+
+                  on_tame = entity["events"]["stick_ally:on_tame"]
+                  on_tame["add"] = {
+                      "component_groups": [
+                          "stick_ally:tamed",
+                          "minecraft:neutral",
+                          "minecraft:mobile"
+                      ]
+                  }
+                  on_tame["remove"] = {
+                      "component_groups": [
+                          "minecraft:hostile",
+                          "minecraft:hostile_unobserved",
+                          "minecraft:immobile"
+                      ]
+                  }
+                  on_tame["set_property"] = {
+                      "minecraft:creaking_state": "neutral"
+                  }
+                  on_tame["reset_target"] = {}
+
+                  replacements[path] = (json.dumps(data, indent=2) + "\\n").encode()
+
+              manifest["header"]["name"] = "PVP stick alley v2.3.1"
+              manifest["header"]["description"] = (
+                  "PVP stick alley v2.3.1: allied Creakings ignore their owner "
+                  "but retain normal gaze freezing for other players."
+              )
+              manifest["header"]["uuid"] = str(uuid.uuid4())
+              manifest["header"]["version"] = [2, 3, 1]
+              for module in manifest.get("modules", []):
+                  module["uuid"] = str(uuid.uuid4())
+                  module["version"] = [2, 3, 1]
+
+              replacements[manifest_info.filename] = (
+                  json.dumps(manifest, indent=2) + "\\n"
+              ).encode()
+              replacements[script_path] = source_js.read_bytes()
+
+              with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as dst:
+                  for info in entries:
+                      if info.filename in replacements:
+                          dst.writestr(info, replacements.pop(info.filename))
+                      else:
+                          dst.writestr(info, src.read(info.filename))
+              if replacements:
+                  raise SystemExit(f"Unwritten replacements: {sorted(replacements)}")
+
+          with zipfile.ZipFile(output, "r") as check:
+              bad = check.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity failure at {bad}")
+              check_manifest = json.loads(check.read("manifest.json"))
+              check_script = check.read(script_path).decode("utf-8")
+              if check_manifest["header"]["version"] != [2, 3, 1]:
+                  raise SystemExit("Version check failed.")
+              if "event.source.typeId !== \\"minecraft:creeper\\"" not in check_script:
+                  raise SystemExit("Existing Creeper explosion fix is missing.")
+              if check_manifest["header"]["uuid"] == "fc7a50a8-89c4-45f6-8af4-74fbdc038fe0":
+                  raise SystemExit("Header UUID was not regenerated.")
+              for path in creaking_paths:
+                  entity = json.loads(check.read(path))["minecraft:entity"]
+                  neutral = entity["component_groups"]["minecraft:neutral"]["minecraft:looked_at"]["filters"]["all_of"]
+                  hostile = entity["component_groups"]["minecraft:hostile"]["minecraft:looked_at"]["filters"]["none_of"]
+                  if not any(f.get("test") == "is_owner" and f.get("subject") == "other" for f in neutral):
+                      raise SystemExit(f"Neutral owner gaze exclusion missing in {path}")
+                  if not any(f.get("test") == "is_owner" and f.get("subject") == "other" for f in hostile):
+                      raise SystemExit(f"Hostile owner gaze exclusion missing in {path}")
+                  if "minecraft:looked_at" in entity["component_groups"]["stick_ally:tamed"]:
+                      raise SystemExit(f"Global allied gaze disable remains in {path}")
+                  if not entity["events"]["stick_ally:on_tame"].get("reset_target"):
+                      raise SystemExit(f"Recruitment target reset missing in {path}")
+              print("Built:", output, "bytes:", output.stat().st_size)
+              print("Version:", check_manifest["header"]["version"])
+              print("New header UUID:", check_manifest["header"]["uuid"])
+              print("Package entries:", len(check.namelist()))
+              print("Creaking definitions patched:", len(creaking_paths))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PVP-stick-alley-v2.3.1-mcpack
+          path: PVP_stick_alley_v2_3_1.mcpack
+          if-no-files-found: error
+          retention-days: 14
