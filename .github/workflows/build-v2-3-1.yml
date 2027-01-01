@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/build-v2-3-1.yml"
+      - "main.js"
   workflow_dispatch:
 permissions:
   contents: read
@@ -157,6 +158,8 @@ jobs:
                   raise SystemExit("Version check failed.")
               if 'event.source.typeId !== "minecraft:creeper"' not in check_script:
                   raise SystemExit("Existing Creeper explosion fix is missing.")
+              if "system.runInterval(migrateOwnedCreakings, 100)" not in check_script:
+                  raise SystemExit("Existing allied Creaking migration is missing.")
               if check_manifest["header"]["uuid"] == "fc7a50a8-89c4-45f6-8af4-74fbdc038fe0":
                   raise SystemExit("Header UUID was not regenerated.")
               for path in creaking_paths:
