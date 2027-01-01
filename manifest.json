@@ -1,0 +1,62 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "PVP stick alley v2.2.9",
+    "description": "PVP stick alley v2.2.9: allied witch throws healing potions at undead mobs.",
+    "uuid": "fc7a50a8-89c4-45f6-8af4-74fbdc038fe0",
+    "version": [
+      2,
+      2,
+      9
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      70
+    ]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "eb70ff93-ec22-4f8a-9b21-410abe2ac27e",
+      "version": [
+        2,
+        2,
+        9
+      ]
+    },
+    {
+      "type": "script",
+      "language": "javascript",
+      "entry": "scripts/main.js",
+      "uuid": "44e2beba-a9b4-4644-a5ab-9da64f3792ec",
+      "version": [
+        2,
+        2,
+        9
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.11.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.3.0"
+    }
+  ],
+  "subpacks": [
+    {
+      "folder_name": "pvp",
+      "name": "PvP: Target Attacking Players",
+      "memory_tier": 1
+    },
+    {
+      "folder_name": "pve",
+      "name": "PvE: Ignore All Players",
+      "memory_tier": 1
+    }
+  ]
+}
