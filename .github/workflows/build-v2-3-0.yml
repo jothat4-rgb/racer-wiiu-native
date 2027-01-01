@@ -45,7 +45,7 @@ jobs:
                   module["uuid"] = str(uuid.uuid4())
                   module["version"] = [2, 3, 0]
               replacements = {
-                  manifest_info.filename: (json.dumps(manifest, indent=2) + "\\n").encode(),
+                  manifest_info.filename: (json.dumps(manifest, indent=2) + "\n").encode(),
                   script_path: source_js.read_bytes(),
               }
               with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as dst:
