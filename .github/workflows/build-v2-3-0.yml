@@ -1,0 +1,82 @@
+name: Build PVP stick alley v2.3.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-v2-3-0.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild separate v2.3.0 mcpack
+        run: |
+          python3 - <<'PY'
+          import json, uuid, zipfile
+          from pathlib import Path
+          source_pack = Path("PVP_stick_alley_v2_2_9.mcpack")
+          source_js = Path("main.js")
+          output = Path("PVP_stick_alley_v2_3_0.mcpack")
+          if not source_pack.is_file() or not source_js.is_file():
+              raise SystemExit("Required source package or updated main.js is missing.")
+          with zipfile.ZipFile(source_pack, "r") as src:
+              entries = src.infolist()
+              manifests = [i for i in entries if i.filename.endswith("manifest.json")]
+              if len(manifests) != 1:
+                  raise SystemExit(f"Expected exactly one manifest.json, found {len(manifests)}")
+              manifest_info = manifests[0]
+              manifest = json.loads(src.read(manifest_info.filename))
+              script_entry = next((m.get("entry") for m in manifest.get("modules", []) if m.get("type") == "script"), None)
+              if not script_entry:
+                  raise SystemExit("Manifest has no script module entry.")
+              base = manifest_info.filename.rpartition("/")[0]
+              script_path = f"{base}/{script_entry}" if base else script_entry
+              names = {i.filename for i in entries}
+              if script_path not in names:
+                  raise SystemExit(f"Script entry {script_path!r} is missing from the package; refusing to guess.")
+              manifest["header"]["name"] = "PVP stick alley v2.3.0"
+              manifest["header"]["description"] = "PVP stick alley v2.3.0: allied creepers can explode normally."
+              manifest["header"]["uuid"] = str(uuid.uuid4())
+              manifest["header"]["version"] = [2, 3, 0]
+              for module in manifest.get("modules", []):
+                  module["uuid"] = str(uuid.uuid4())
+                  module["version"] = [2, 3, 0]
+              replacements = {
+                  manifest_info.filename: (json.dumps(manifest, indent=2) + "\\n").encode(),
+                  script_path: source_js.read_bytes(),
+              }
+              with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as dst:
+                  for info in entries:
+                      if info.filename in replacements:
+                          dst.writestr(info, replacements.pop(info.filename))
+                      else:
+                          dst.writestr(info, src.read(info.filename))
+              if replacements:
+                  raise SystemExit(f"Unwritten replacements: {list(replacements)}")
+          with zipfile.ZipFile(output, "r") as check:
+              bad = check.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity failure at {bad}")
+              check_manifest = json.loads(check.read(manifest_info.filename))
+              check_script = check.read(script_path).decode("utf-8")
+              if check_manifest["header"]["version"] != [2,3,0]:
+                  raise SystemExit("Version check failed.")
+              if "event.source.typeId !== \"minecraft:creeper\"" not in check_script:
+                  raise SystemExit("Creeper explosion fix not found in packaged script.")
+              if check_manifest["header"]["uuid"] == "fc7a50a8-89c4-45f6-8af4-74fbdc038fe0":
+                  raise SystemExit("Header UUID was not regenerated.")
+              print("Built:", output, "bytes:", output.stat().st_size)
+              print("Script:", script_path)
+              print("Version:", check_manifest["header"]["version"])
+              print("New header UUID:", check_manifest["header"]["uuid"])
+              print("Package entries:", len(check.namelist()))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PVP-stick-alley-v2.3.0-mcpack
+          path: PVP_stick_alley_v2_3_0.mcpack
+          if-no-files-found: error
+          retention-days: 14
