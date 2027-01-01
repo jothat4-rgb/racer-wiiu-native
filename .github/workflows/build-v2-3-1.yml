@@ -169,7 +169,7 @@ jobs:
                       raise SystemExit(f"Hostile owner gaze exclusion missing in {path}")
                   if "minecraft:looked_at" in entity["component_groups"]["stick_ally:tamed"]:
                       raise SystemExit(f"Global allied gaze disable remains in {path}")
-                  if not entity["events"]["stick_ally:on_tame"].get("reset_target"):
+                  if "reset_target" not in entity["events"]["stick_ally:on_tame"]:
                       raise SystemExit(f"Recruitment target reset missing in {path}")
               print("Built:", output, "bytes:", output.stat().st_size)
               print("Version:", check_manifest["header"]["version"])
