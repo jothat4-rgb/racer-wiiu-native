@@ -902,7 +902,12 @@ world.beforeEvents.entityHurt.subscribe((event) => {
 // 2. Cancel explosions from allied mobs
 world.beforeEvents.explosion.subscribe((event) => {
   try {
-    if (event.source?.hasTag(ALLY_TAG)) {
+    // Allied creepers must be allowed to complete their normal explosion.
+    // Keep the existing explosion protection for every other allied mob.
+    if (
+      event.source?.hasTag(ALLY_TAG) &&
+      event.source.typeId !== "minecraft:creeper"
+    ) {
       event.cancel = true;
     }
   } catch {}
