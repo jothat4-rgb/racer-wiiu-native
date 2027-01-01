@@ -12,6 +12,7 @@ import {
 
 const ALLY_TAG = "stick_ally";
 const OWNER_PROP = "stick_ally:owner";
+const CREAKING_OWNER_GAZE_MIGRATION_TAG = "stick_ally:creaking_owner_gaze_v231";
 const ARMOR_DIRECTOR_TAG = "stick_ally:armor_directing";
 const WITCH_HEALING_TAG = "stick_ally:witch_healing";
 const WITCH_FOLLOW_PROP = "stick_ally:witch_follow_distance";
@@ -629,6 +630,43 @@ function getOwnerId(entity) {
 function isAllyOf(entity, playerId) {
   return getOwnerId(entity) === playerId;
 }
+
+// Existing allied Creakings may have been recruited before the owner-aware
+// gaze rules were installed. Reapply the tame event once per loaded ally so
+// any old player target/frozen state is cleared without repeatedly interrupting combat.
+function migrateOwnedCreakings() {
+  for (const dimensionId of ["overworld", "nether", "the_end"]) {
+    try {
+      const dimension = world.getDimension(dimensionId);
+      const creakings = dimension.getEntities({
+        type: "minecraft:creaking",
+        tags: [ALLY_TAG],
+      });
+      for (const creaking of creakings) {
+        try {
+          if (!creaking.isValid || creaking.hasTag(CREAKING_OWNER_GAZE_MIGRATION_TAG)) continue;
+          const ownerId = getOwnerId(creaking);
+          if (!ownerId) continue;
+
+          // The native owner is normally already saved; this safely covers any
+          // older recruited Creaking whose native tame call did not complete.
+          try {
+            const owner = world.getEntity(ownerId);
+            if (owner?.isValid) {
+              creaking.getComponent("minecraft:tameable")?.tame(owner);
+            }
+          } catch {}
+
+          creaking.triggerEvent("stick_ally:on_tame");
+          creaking.addTag(CREAKING_OWNER_GAZE_MIGRATION_TAG);
+        } catch {}
+      }
+    } catch {}
+  }
+}
+
+system.runTimeout(migrateOwnedCreakings, 40);
+system.runInterval(migrateOwnedCreakings, 100);
 
 function isHoldingStick(player) {
   try {
