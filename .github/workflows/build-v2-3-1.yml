@@ -120,7 +120,7 @@ jobs:
                   }
                   on_tame["reset_target"] = {}
 
-                  replacements[path] = (json.dumps(data, indent=2) + "\\n").encode()
+                  replacements[path] = (json.dumps(data, indent=2) + "\n").encode()
 
               manifest["header"]["name"] = "PVP stick alley v2.3.1"
               manifest["header"]["description"] = (
@@ -134,7 +134,7 @@ jobs:
                   module["version"] = [2, 3, 1]
 
               replacements[manifest_info.filename] = (
-                  json.dumps(manifest, indent=2) + "\\n"
+                  json.dumps(manifest, indent=2) + "\n"
               ).encode()
               replacements[script_path] = source_js.read_bytes()
 
@@ -155,7 +155,7 @@ jobs:
               check_script = check.read(script_path).decode("utf-8")
               if check_manifest["header"]["version"] != [2, 3, 1]:
                   raise SystemExit("Version check failed.")
-              if "event.source.typeId !== \\"minecraft:creeper\\"" not in check_script:
+              if 'event.source.typeId !== "minecraft:creeper"' not in check_script:
                   raise SystemExit("Existing Creeper explosion fix is missing.")
               if check_manifest["header"]["uuid"] == "fc7a50a8-89c4-45f6-8af4-74fbdc038fe0":
                   raise SystemExit("Header UUID was not regenerated.")
